@@ -3,7 +3,7 @@ import { stopActiveTimer } from "@/db/queries";
 
 export async function POST() {
   try {
-    const entry = stopActiveTimer();
+    const entry = await stopActiveTimer();
     return NextResponse.json({ entry });
   } catch (err) {
     return NextResponse.json(

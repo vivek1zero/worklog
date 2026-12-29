@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const includeArchived = searchParams.get("includeArchived") === "1";
-    const projects = getProjects(includeArchived);
+    const projects = await getProjects(includeArchived);
     return NextResponse.json({ projects });
   } catch (err) {
     return NextResponse.json(
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const project = createProject({
+    const project = await createProject({
       name: body.name,
       color: typeof body.color === "string" ? body.color : "#3b82f6",
       targetHoursPerWeek:
@@ -55,7 +55,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const project = updateProject(id, {
+    const project = await updateProject(id, {
       name: typeof body.name === "string" ? body.name : undefined,
       color: typeof body.color === "string" ? body.color : undefined,
       targetHoursPerWeek:

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const entry = getCurrentTimer();
+    const entry = await getCurrentTimer();
     return NextResponse.json({ entry });
   } catch (err) {
     return NextResponse.json(

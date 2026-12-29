@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const entry = startTimer({
+    const entry = await startTimer({
       projectId,
       description: typeof body.description === "string" ? body.description : "",
       tagIds: Array.isArray(body.tagIds) ? body.tagIds.map(Number) : [],

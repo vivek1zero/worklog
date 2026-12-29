@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
     const days = Math.min(90, Math.max(1, Number(searchParams.get("days") ?? 7)));
 
     const { startUtc, endUtc } = getLastNDaysUtcRange(days);
-    const entries = getEntriesByRange(startUtc, endUtc);
-    const projects = getProjects(false);
+    const entries = await getEntriesByRange(startUtc, endUtc);
+    const projects = await getProjects(false);
     const nowMs = Date.now();
 
     const summary = computeSummaryFromEntries(entries, nowMs);

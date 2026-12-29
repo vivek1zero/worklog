@@ -5,3 +5,4 @@ worklog.db
 worklog.db-shm
 worklog.db-wal
 .env*.local
+.vercel

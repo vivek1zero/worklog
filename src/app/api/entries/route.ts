@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
         ? { startUtc: startUtcParam, endUtc: endUtcParam, dateStr: dateParam ?? "" }
         : localDayToUtcRange(dateParam);
 
-    const entries = getEntriesByRange(range.startUtc, range.endUtc);
+    const entries = await getEntriesByRange(range.startUtc, range.endUtc);
     const summary = computeSummaryFromEntries(entries);
 
     return NextResponse.json({
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const entry = createManualEntry({
+    const entry = await createManualEntry({
       projectId,
       description: typeof body.description === "string" ? body.description : "",
       startedAt: body.startedAt,

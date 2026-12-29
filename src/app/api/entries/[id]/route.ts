@@ -13,7 +13,7 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const updated = updateEntry(entryId, {
+    const updated = await updateEntry(entryId, {
       projectId:
         body.projectId !== undefined ? Number(body.projectId) : undefined,
       description:
@@ -53,7 +53,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid entry id" }, { status: 400 });
     }
 
-    const deleted = deleteEntry(entryId);
+    const deleted = await deleteEntry(entryId);
     if (!deleted) {
       return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     }

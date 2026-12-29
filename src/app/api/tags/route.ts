@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const tags = getTags();
+    const tags = await getTags();
     return NextResponse.json({ tags });
   } catch (err) {
     return NextResponse.json(
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const tag = createTag({
+    const tag = await createTag({
       name: body.name,
       isProductive: body.isProductive !== false,
     });

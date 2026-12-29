@@ -1,38 +1,52 @@
-import { DatabaseSync } from "node:sqlite";
-import path from "path";
+import { Pool, type PoolClient } from "pg";
 
 const globalForDb = globalThis as unknown as {
-  __worklogDb?: DatabaseSync;
+  __worklogPool?: Pool;
+  __worklogSchemaPromise?: Promise<void>;
 };
 
-function initSchema(db: DatabaseSync) {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+export function getPool(): Pool {
+  if (!globalForDb.__worklogPool) {
+    const connectionString =
+      process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    if (!connectionString) {
+      throw new Error(
+        "DATABASE_URL or POSTGRES_URL environment variable is not set"
+      );
+    }
+    globalForDb.__worklogPool = new Pool({
+      connectionString,
+      max: 10,
+    });
+  }
+  return globalForDb.__worklogPool;
+}
 
+async function initSchema(pool: Pool): Promise<void> {
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS projects (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
       color TEXT NOT NULL DEFAULT '#3b82f6',
-      target_hours_per_week REAL NOT NULL DEFAULT 0,
+      target_hours_per_week DOUBLE PRECISION NOT NULL DEFAULT 0,
       archived INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS tags (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
       is_productive INTEGER NOT NULL DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS time_entries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       description TEXT NOT NULL DEFAULT '',
-      started_at TEXT NOT NULL,
-      ended_at TEXT,
+      started_at TIMESTAMPTZ NOT NULL,
+      ended_at TIMESTAMPTZ,
       duration_seconds INTEGER,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS entry_tags (
@@ -45,53 +59,63 @@ function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_entries_project_id ON time_entries(project_id);
   `);
 
-  const projectCount = db
-    .prepare("SELECT COUNT(*) as count FROM projects")
-    .get() as { count: number };
-
-  if (projectCount.count === 0) {
-    const insertProject = db.prepare(
-      "INSERT INTO projects (name, color, target_hours_per_week) VALUES (?, ?, ?)"
+  const projectCountRes = await pool.query<{ count: string }>(
+    "SELECT COUNT(*)::text AS count FROM projects"
+  );
+  if (Number(projectCountRes.rows[0]?.count ?? 0) === 0) {
+    await pool.query(
+      `INSERT INTO projects (name, color, target_hours_per_week)
+       VALUES
+         ('Core Product', '#3b82f6', 20),
+         ('Client Work', '#10b981', 10),
+         ('Learning & R&D', '#8b5cf6', 5)
+       ON CONFLICT (name) DO NOTHING`
     );
-    insertProject.run("Core Product", "#3b82f6", 20);
-    insertProject.run("Client Work", "#10b981", 10);
-    insertProject.run("Learning & R&D", "#8b5cf6", 5);
   }
 
-  const tagCount = db
-    .prepare("SELECT COUNT(*) as count FROM tags")
-    .get() as { count: number };
-
-  if (tagCount.count === 0) {
-    const insertTag = db.prepare(
-      "INSERT INTO tags (name, is_productive) VALUES (?, ?)"
+  const tagCountRes = await pool.query<{ count: string }>(
+    "SELECT COUNT(*)::text AS count FROM tags"
+  );
+  if (Number(tagCountRes.rows[0]?.count ?? 0) === 0) {
+    await pool.query(
+      `INSERT INTO tags (name, is_productive)
+       VALUES
+         ('deep-work', 1),
+         ('coding', 1),
+         ('design', 1),
+         ('meetings', 0),
+         ('admin', 0)
+       ON CONFLICT (name) DO NOTHING`
     );
-    insertTag.run("deep-work", 1);
-    insertTag.run("coding", 1);
-    insertTag.run("design", 1);
-    insertTag.run("meetings", 0);
-    insertTag.run("admin", 0);
   }
 }
 
-export function getDb(): DatabaseSync {
-  if (!globalForDb.__worklogDb) {
-    const dbPath = path.join(process.cwd(), "worklog.db");
-    const db = new DatabaseSync(dbPath);
-    initSchema(db);
-    globalForDb.__worklogDb = db;
+export async function ensureDb(): Promise<Pool> {
+  const pool = getPool();
+  if (!globalForDb.__worklogSchemaPromise) {
+    globalForDb.__worklogSchemaPromise = initSchema(pool).catch((err) => {
+      globalForDb.__worklogSchemaPromise = undefined;
+      throw err;
+    });
   }
-  return globalForDb.__worklogDb;
+  await globalForDb.__worklogSchemaPromise;
+  return pool;
 }
 
-export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec("BEGIN");
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const pool = await ensureDb();
+  const client = await pool.connect();
   try {
-    const result = fn();
-    db.exec("COMMIT");
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
     return result;
   } catch (err) {
-    db.exec("ROLLBACK");
+    await client.query("ROLLBACK");
     throw err;
+  } finally {
+    client.release();
   }
 }
